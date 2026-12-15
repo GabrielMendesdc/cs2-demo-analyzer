@@ -212,3 +212,5 @@ As funções de cálculo recebem DataFrames e não dependem do parser, então d�
 ---
 
 Feito com [demoparser2](https://github.com/LaihoE/demoparser), que faz o trabalho pesado de ler as demos.
+
+Licença [MIT](LICENSE): use, modifique e distribua à vontade, mantendo o aviso de copyright.
