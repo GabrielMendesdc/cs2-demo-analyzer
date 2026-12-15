@@ -1,92 +1,214 @@
 # cs2-demo-analyzer
 
-Análise de dados das minhas partidas de Counter-Strike 2 a partir das demos (GamersClub e Premier).
+**Descubra o que treinar no Counter-Strike 2 a partir das suas próprias demos.**
 
-O script lê arquivos `.dem` depois da partida e calcula, por jogador, as métricas que sites como Leetify e HLTV mostram: ADR, KAST, trocas, duelos de abertura, dano de utilitária e assistências de flash. Com várias demos, ele monta o meu histórico, a média por mapa e gráficos de evolução.
+O script lê os arquivos `.dem` das suas partidas (Premier, competitivo ou GamersClub) e calcula as métricas que sites
+como Leetify e HLTV mostram: ADR, KAST, trocas, duelos de abertura, dano de utilitária. Depois ele vai além dos
+números: compara você com os outros jogadores dos mesmos lobbies, aponta onde está perdendo rounds e acompanha
+metas partida a partida.
 
-Nada roda junto com o jogo e nenhum arquivo do CS2 é alterado: é só leitura de um arquivo de replay, então não tem risco com VAC nem com o anticheat da GC.
+Tudo roda no seu computador, com as suas demos. Nada roda junto com o jogo e nenhum arquivo do CS2 é alterado:
+é só a leitura de um arquivo de replay, sem risco com VAC ou com o anticheat da GC.
 
-## Como usar
+---
 
-```bash
+## O que você recebe
+
+Um relatório `resultados/evolucao.md` como este (números de exemplo):
+
+> ## O que treinar
+>
+> - **TR: pare de abrir round seco.** Você ganhou 11 e perdeu 17 duelos de abertura no TR. Só tome o primeiro
+>   duelo com flash ou com um aliado perto para trocar.
+> - **Morre cedo demais:** 29% das suas mortes são nos primeiros 25 s (mediana do lobby: 22%).
+> - **Use a utilitária antes do duelo:** você morre com 1,10 granadas em média (lobby: 0,89).
+> - **Contra-strafe:** 41% dos seus primeiros tiros de rifle saem andando. Piores armas: elite 80%, mac10 73%.
+> - **Ponto fraco: de_cache T.** ADR 59 contra 106 no geral.
+> - **Pontos fortes (acima de 75% do lobby):** ADR, Acertos na cabeça %.
+>
+> ## Metas (últimas 5 partidas × anteriores)
+>
+> | Métrica | Antes | Recente | Meta | Situação | Tendência |
+> |---|---|---|---|---|---|
+> | Mortes antes de 25 s % | 36.5 | 23.4 | 22 | ❌ falta | melhorou |
+> | Flashes por round | 0.33 | 0.24 | 0.4 | ❌ falta | piorou |
+
+E ainda, no mesmo relatório:
+
+- **Você × lobby**: cada métrica com a média e a mediana dos outros jogadores das mesmas partidas e o seu percentil
+- **Por lado e por mapa**: CT × TR, rounds ganhos, ADR, aberturas ganhas e perdidas
+- **Tipo de round**: pistol, eco, force e full
+- **Impacto**: quanto o time ganha quando você abre o round, quando morre trocado, quando morre sozinho
+- **Clutches**: 1v1, 1v2... e quantos você ganhou
+- **Onde você morre e onde você mata**: lugar do mapa, lado e momento do round
+- **Primeiro tiro andando por arma**: se você para antes de atirar
+
+Também saem gráficos (`evolucao_metas.png`, `adr_por_partida.png`, `media_por_mapa.png`) e tabelas em CSV para
+quem quiser abrir no Excel.
+
+---
+
+## Instalação
+
+Precisa do [Python](https://www.python.org/downloads/) 3.11 ou mais novo (testado no 3.13).
+
+```powershell
+git clone https://github.com/GabrielMendesdc/cs2-demo-analyzer.git
+cd cs2-demo-analyzer
 python -m venv .venv
-.venv\Scripts\activate        # Windows
+.venv\Scripts\activate
 pip install -r requirements.txt
-
-# coloque as demos em demos/
-python analisar.py demos/ --steamid SEU_STEAMID64
 ```
 
-Saídas em `resultados/`:
+No Linux ou macOS, troque a ativação por `source .venv/bin/activate`.
 
-- `partidas.csv`: todos os jogadores de todas as demos (serve de cache: demo já lida não é relida)
-- `meu_historico.csv`: só as minhas linhas, em ordem de data
-- `resumo.md`: médias gerais e por mapa
-- `adr_por_partida.png` e `media_por_mapa.png`
-- `evolucao.md`: **o que treinar**: metas (últimas partidas × anteriores), dicas geradas a partir dos números,
-  comparação com os outros jogadores dos mesmos lobbies (percentil), lado CT/TR, mapa, tipo de round,
-  impacto da abertura e da troca, clutches, onde você morre e mata, primeiro tiro andando por arma
-- `evolucao_metas.png` e `evolucao_por_partida.csv`: cada meta partida a partida
-- `detalhes/`: cache da extração detalhada (kills com contexto, tiros, economia, utilitária) de **todos** os
-  jogadores; trocar o `--steamid` não relê as demos
+---
 
-Para acompanhar a evolução, é só colocar as demos novas em `demos/` e rodar de novo o mesmo comando: só as novas
-são lidas. As metas ficam em `metas.json` (edite os números à vontade); `--recentes N` muda quantas partidas
-contam como "recentes" (padrão 5) e `--sem-detalhes` pula a extração detalhada.
+## Passo a passo
 
-A data da partida vem da data de modificação do arquivo `.dem`. Copiar pelo Explorer do Windows mantém essa data;
-pelo terminal, use `cp -p` (ou `robocopy`), senão todas as demos ficam com a data da cópia.
+### 1. Baixe as demos
 
-Onde achar as demos:
+- **Premier / competitivo:** no jogo, aba **Assistir > Suas partidas**, botão de baixar. Se alguém te mandou um
+  link `steam://rungame/730/.../+csgo_download_match%20CSGO-xxxxx-...`, abrir o link faz a mesma coisa.
+  O arquivo vai para:
+  ```
+  C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays
+  ```
+  A Valve só guarda as demos por algumas semanas: baixe logo depois de jogar.
+- **GamersClub:** página da partida, botão de download da demo (vem compactada: extraia o `.dem`).
 
-- **GamersClub:** página da partida, botão de download da demo (vem compactada; extraia o `.dem`).
-- **Premier:** no jogo, aba *Assistir > Suas partidas*, baixe a partida; o arquivo fica em `...\Counter-Strike Global Offensive\game\csgo\replays`.
+### 2. Copie para a pasta `demos/`
 
-O SteamID64 é o número de 17 dígitos que aparece no seu perfil da Steam ou em sites como steamid.io.
+Crie a pasta `demos/` dentro do projeto e copie os `.dem` para ela.
 
-## Métricas
+> **Importante:** a data de cada partida vem da data de modificação do arquivo. Copiar pelo Explorer do Windows
+> mantém essa data. Pelo terminal, use `robocopy` ou `cp -p`; senão todas as partidas ficam com a data da cópia
+> e os gráficos de evolução saem fora de ordem.
+
+### 3. Descubra o seu SteamID64
+
+É o número de 17 dígitos que começa com `7656119`. Dá para ver em [steamid.io](https://steamid.io) colando o link
+do seu perfil. Outro jeito: rode o passo 4 sem `--steamid` e procure o seu nome em `resultados/partidas.csv`.
+
+### 4. Rode a análise
+
+```powershell
+python analisar.py demos/ --steamid 76561190000000000
+```
+
+A primeira vez leva alguns segundos por demo. Abra `resultados/evolucao.md` (o VS Code e o GitHub mostram a
+formatação) e comece pela seção **O que treinar**.
+
+### 5. Jogue, baixe as demos novas e rode de novo
+
+O mesmo comando, sempre. Só as demos novas são lidas: o resto vem do cache em `resultados/`. A tabela de metas
+compara as últimas partidas com as anteriores e diz se você está melhorando.
+
+---
+
+## Opções
+
+| Opção | O que faz |
+|---|---|
+| `--steamid N` | jogador a analisar; sem ela, só imprime a tabela de cada partida |
+| `--saida pasta` | onde salvar os resultados (padrão: `resultados/`) |
+| `--metas arquivo` | arquivo de metas (padrão: `metas.json`) |
+| `--recentes N` | quantas partidas contam como "recentes" na tabela de metas (padrão: 5) |
+| `--sem-detalhes` | não lê os detalhes das demos novas (mais rápido; o `evolucao.md` usa só o que já estiver no cache) |
+
+Dá para analisar qualquer jogador que apareça nas demos (um amigo, sua conta smurf): é só trocar o `--steamid`.
+Para não misturar os relatórios, use uma `--saida` diferente para cada um.
+
+### Metas
+
+As metas ficam em `metas.json`. Edite os números conforme você evolui:
+
+```json
+{
+  "aberturas_perdidas_tr": {"meta": 1.2},
+  "mortes_cedo": {"meta": 22},
+  "mortes_trocadas_tr": {"meta": 30},
+  "granadas_sobrando": {"meta": 0.8},
+  "flashes_round": {"meta": 0.4},
+  "tiro_andando": {"meta": 30}
+}
+```
+
+Chaves disponíveis: `adr`, `precisao`, `cabeca`, `tiro_andando`, `mortes_cedo`, `mortes_trocadas`,
+`aberturas_ganhas`, `granadas_sobrando`, `flashes_round`, `flash_eficiencia`, `flash_aliados`, `util_round`,
+`trades_round`, `aberturas_perdidas_tr` e `mortes_trocadas_tr`.
+
+---
+
+## Arquivos gerados
+
+Tudo em `resultados/` (fora do git):
+
+| Arquivo | Conteúdo |
+|---|---|
+| `evolucao.md` | o relatório: o que treinar, metas, você × lobby, lados, mapas, impacto, clutches, lugares, armas |
+| `evolucao_metas.png` | um gráfico por meta, partida a partida, com a linha da meta |
+| `evolucao_por_partida.csv` | as métricas de cada partida |
+| `resumo.md` | médias gerais e por mapa |
+| `adr_por_partida.png`, `media_por_mapa.png` | ADR ao longo do tempo e por mapa |
+| `partidas.csv` | todos os jogadores de todas as partidas (cache) |
+| `meu_historico.csv` | só as suas linhas, em ordem de data |
+| `detalhes/` | cache da extração detalhada de todos os jogadores |
+
+---
+
+## Como as métricas são calculadas
 
 | Métrica | Como é calculada |
 |---|---|
 | ADR | dano em inimigos por round, com cada acerto limitado a 100 |
 | KAST % | rounds em que teve kill, assistência, sobreviveu ou foi trocado |
-| Trade kill | matou, até 5 s depois, quem tinha acabado de matar um companheiro |
 | Abertura | primeira kill ou primeira morte do round |
-| Dano de utilitária | dano de HE e molotov/incendiária |
-
-Teamkills, suicídios e o aquecimento são ignorados.
-
-Métricas de evolução (`evolucao.md`):
-
-| Métrica | Como é calculada |
-|---|---|
+| Morte trocada / trade kill | quem te matou morreu para um aliado seu em até 5 s / você vingou um aliado em até 5 s |
+| Mortes cedo | mortes nos primeiros 25 s depois do fim do freeze time |
 | 1º tiro andando | primeiro tiro de uma rajada (0,5 s sem atirar antes) com velocidade acima de 34% da máxima da arma, quando o CS2 tira a precisão |
-| Precisão / acertos na cabeça | acertos de bala ÷ tiros (sem escopeta, faca e granadas) / acertos na cabeça ÷ acertos |
-| Mortes cedo | mortes nos primeiros 25 s depois do freeze time |
-| Mortes trocadas | o assassino morreu para um aliado em até 5 s |
+| Precisão / cabeça | acertos de bala ÷ tiros (sem escopeta, faca e granadas) / acertos na cabeça ÷ acertos |
 | Granadas sobrando | granadas no inventário no momento da morte |
-| Flashes | flashes jogadas; inimigos e aliados cegos por mais de 1 s por flash |
-| Tipo de round | pistol (rounds 1 e 13), eco (< 1500 de equipamento médio do time), force (< 3800), full |
+| Flashes | flashes jogadas; inimigos e aliados cegos por mais de 1 s, por flash |
+| Dano de utilitária | dano de HE e molotov/incendiária |
+| Tipo de round | pistol (rounds 1 e 13), eco (equipamento médio do time < 1500), force (< 3800), full |
 | Clutch | você ficou sozinho vivo no time contra N inimigos |
 | Lobby / percentil | os outros jogadores das mesmas partidas; percentil = % deles que você supera |
 
-## Estrutura
+Teamkills, suicídios e o aquecimento são ignorados.
+
+**Limitações:** com poucas partidas, os números de um lugar do mapa (3 a 5 mortes) são pistas, não certezas.
+O "lobby" é o nível das suas próprias partidas, não uma média global. As dicas são regras simples sobre os números:
+servem para apontar onde olhar, não substituem rever a demo.
+
+---
+
+## Para desenvolver
+
+```powershell
+pip install -r requirements.txt
+python -m pytest
+```
 
 ```
-analisar.py          linha de comando
-cs2stats/parse.py    leitura da demo com demoparser2
-cs2stats/metrics.py  métricas (funções puras, testadas)
-cs2stats/report.py   histórico, resumo e gráficos
-cs2stats/advanced.py extração detalhada (tiros, economia, utilitária, contexto das kills)
-cs2stats/coach.py    comparação com o lobby, metas, dicas e evolucao.md
-metas.json           metas da evolução (editável)
-tests/               pytest
+analisar.py           linha de comando
+cs2stats/parse.py     leitura básica da demo (kills, dano, jogadores)
+cs2stats/metrics.py   métricas por partida (funções puras, testadas)
+cs2stats/report.py    histórico, resumo e gráficos
+cs2stats/advanced.py  extração detalhada: tiros, velocidade, economia, utilitária, contexto das kills
+cs2stats/coach.py     comparação com o lobby, metas, dicas e evolucao.md
+metas.json            metas (editável)
+tests/                pytest
 ```
+
+As funções de cálculo recebem DataFrames e não dependem do parser, então dá para testar sem nenhuma demo.
 
 ## Próximos passos
 
 - Placar e vitória/derrota por partida
-- Mortes por posição no mapa (heatmap)
-- Notebook ou painel (Streamlit) para o portfólio
+- Mapa de calor das mortes por posição
+- Painel interativo (Streamlit)
 
-Feito com [demoparser2](https://github.com/LaihoE/demoparser).
+---
+
+Feito com [demoparser2](https://github.com/LaihoE/demoparser), que faz o trabalho pesado de ler as demos.
