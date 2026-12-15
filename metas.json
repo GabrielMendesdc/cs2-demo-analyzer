@@ -1,0 +1,8 @@
+{
+  "aberturas_perdidas_tr": {"meta": 1.2},
+  "mortes_cedo": {"meta": 22},
+  "mortes_trocadas_tr": {"meta": 30},
+  "granadas_sobrando": {"meta": 0.8},
+  "flashes_round": {"meta": 0.4},
+  "tiro_andando": {"meta": 30}
+}

@@ -2,7 +2,7 @@
 
 Uso:
     python analisar.py demos/                       # tabela de cada partida
-    python analisar.py demos/ --steamid 7656119...  # + seu histórico, resumo e gráficos
+    python analisar.py demos/ --steamid 7656119...  # + histórico, resumo, gráficos e evolução (o que treinar)
 """
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from cs2stats import coach
+from cs2stats.advanced import extract
 from cs2stats.metrics import player_stats
 from cs2stats.parse import load_match
 from cs2stats.report import player_history, save_charts, summary_markdown
@@ -31,11 +33,71 @@ def analyze_demo(path: Path) -> pd.DataFrame:
     return stats
 
 
+def update_advanced_cache(demos: list[Path], folder: Path) -> None:
+    """Extrai as tabelas detalhadas das demos que ainda não estão no cache `folder`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    tables = coach.load_tables(folder)
+    done = set(tables["players"]["demo"]) if not tables["players"].empty else set()
+    new = [d for d in demos if d.name not in done]
+    if not new:
+        return
+    acc: dict[str, list[pd.DataFrame]] = {name: [tables[name]] if not tables[name].empty else [] for name in coach.TABLES}
+    for demo in new:
+        print(f"[detalhes] {demo.name}")
+        try:
+            for name, df in extract(demo).items():
+                acc[name].append(df)
+        except Exception as exc:  # uma demo ruim não derruba o lote
+            print(f"[erro] detalhes de {demo.name}: {exc}", file=sys.stderr)
+    for name, frames in acc.items():
+        if frames:
+            pd.concat(frames, ignore_index=True).to_csv(folder / f"{name}.csv", index=False)
+
+
+def write_coach_report(all_stats: pd.DataFrame, folder: Path, steamid: str, goals_path: Path,
+                       recent: int, out: Path) -> Path | None:
+    """Gera `evolucao.md` (metas, o que treinar, comparação com o lobby) e o gráfico das metas."""
+    tables = coach.load_tables(folder)
+    players = tables["players"]
+    if players.empty or not (players["steamid"] == steamid).any():
+        return None
+    played_at = dict(zip(all_stats["demo"], all_stats["played_at"].astype(str)))
+    goals = coach.load_goals(goals_path)
+    by_match = coach.kpis_by_match(players, steamid, played_at)
+    rounds_df = coach.player_rounds(tables, steamid)
+    sides = coach.side_summary(rounds_df)
+    map_sides = coach.map_side_summary(rounds_df)
+    comparison = coach.lobby_comparison(players, steamid)
+    spots = coach.death_spots(tables["kills"], steamid)
+    weapons = coach.shots_by_weapon(tables["shots"], steamid)
+    goals_df = coach.goals_table(players, rounds_df, steamid, goals, list(by_match["demo"]), recent)
+    mine = players[players["steamid"] == steamid]
+    text = coach.coach_markdown(
+        name=str(mine["name"].iloc[-1]), n_matches=len(by_match), n_rounds=len(rounds_df),
+        comparison=comparison, goals_df=goals_df,
+        tips_list=coach.tips(comparison, sides, map_sides, spots, weapons),
+        sides=sides, map_sides=map_sides, types=coach.round_type_summary(rounds_df),
+        impact_dict=coach.impact(rounds_df), clutches=coach.clutch_summary(rounds_df), spots=spots,
+        kspots=coach.kill_spots(tables["kills"], steamid), weapons=weapons, recent=recent,
+    )
+    path = out / "evolucao.md"
+    path.write_text(text, encoding="utf-8")
+    by_match.round(2).to_csv(out / "evolucao_por_partida.csv", index=False)
+    coach.save_kpi_chart(by_match, rounds_df, goals, out)
+    return path
+
+
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # nomes de jogador com emoji quebram o console do Windows
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("entrada", type=Path, help="arquivo .dem ou pasta com demos")
     ap.add_argument("--steamid", help="seu SteamID64, para gerar o histórico")
     ap.add_argument("--saida", type=Path, default=Path("resultados"))
+    ap.add_argument("--metas", type=Path, default=Path("metas.json"), help="arquivo de metas (padrão: metas.json)")
+    ap.add_argument("--recentes", type=int, default=5, help="quantas partidas contam como 'recentes' nas metas")
+    ap.add_argument("--sem-detalhes", action="store_true", help="não extrai tiros/economia/utilitária (mais rápido)")
     args = ap.parse_args(argv)
 
     demos = sorted(args.entrada.glob("*.dem")) if args.entrada.is_dir() else [args.entrada]
@@ -62,11 +124,18 @@ def main(argv: list[str] | None = None) -> int:
         frames.append(stats)
 
     if not frames:
-        print("Nada novo para analisar.")
-        return 0
+        print("Nenhuma demo pôde ser lida.", file=sys.stderr)
+        return 1
     all_stats = pd.concat(frames, ignore_index=True)
-    all_stats.to_csv(cache, index=False)
-    print(f"\nTabela salva em {cache}")
+    if len(all_stats) == len(known):
+        print("Nenhuma demo nova; usando o que já está em cache.")
+    else:
+        all_stats.to_csv(cache, index=False)
+        print(f"\nTabela salva em {cache}")
+
+    details = args.saida / "detalhes"
+    if not args.sem_detalhes:
+        update_advanced_cache(demos, details)
 
     if args.steamid:
         hist = player_history(all_stats, args.steamid)
@@ -77,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
         (args.saida / "resumo.md").write_text(summary_markdown(hist), encoding="utf-8")
         charts = save_charts(hist, args.saida)
         print(f"Histórico, resumo.md e {len(charts)} gráficos salvos em {args.saida}")
+        report = write_coach_report(all_stats, details, args.steamid, args.metas, args.recentes, args.saida)
+        if report:
+            print(f"O que treinar e metas: {report}")
     return 0
 
 
