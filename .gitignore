@@ -4,3 +4,6 @@ __pycache__/
 demos/
 *.dem
 resultados/
+README.html
+.github/
+.pytest_cache/
