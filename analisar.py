@@ -54,6 +54,16 @@ def update_advanced_cache(demos: list[Path], folder: Path) -> None:
             pd.concat(frames, ignore_index=True).to_csv(folder / f"{name}.csv", index=False)
 
 
+def demos_seguras_para_apagar(demos: list[Path], partidas: pd.DataFrame,
+                              detalhes_players: pd.DataFrame) -> list[Path]:
+    """Demos que já estão nos dois caches (`partidas.csv` e `detalhes/players.csv`): apagá-las não perde nada."""
+    if (partidas.empty or detalhes_players.empty
+            or "demo" not in partidas.columns or "demo" not in detalhes_players.columns):
+        return []
+    feitas = set(partidas["demo"].dropna()) & set(detalhes_players["demo"].dropna())
+    return [demo for demo in demos if demo.name in feitas]
+
+
 def write_coach_report(all_stats: pd.DataFrame, folder: Path, steamid: str, goals_path: Path,
                        recent: int, out: Path) -> Path | None:
     """Gera `evolucao.md` (metas, o que treinar, comparação com o lobby) e o gráfico das metas."""
@@ -98,7 +108,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--metas", type=Path, default=Path("metas.json"), help="arquivo de metas (padrão: metas.json)")
     ap.add_argument("--recentes", type=int, default=5, help="quantas partidas contam como 'recentes' nas metas")
     ap.add_argument("--sem-detalhes", action="store_true", help="não extrai tiros/economia/utilitária (mais rápido)")
+    ap.add_argument("--apagar-depois", action="store_true",
+                    help="apaga cada .dem que já está salvo nos dois caches (partidas e detalhes)")
     args = ap.parse_args(argv)
+    if args.apagar_depois and args.sem_detalhes:
+        ap.error("--apagar-depois não combina com --sem-detalhes: os detalhes dessas demos se perderiam")
 
     demos = sorted(args.entrada.glob("*.dem")) if args.entrada.is_dir() else [args.entrada]
     if not demos:
@@ -136,6 +150,15 @@ def main(argv: list[str] | None = None) -> int:
     details = args.saida / "detalhes"
     if not args.sem_detalhes:
         update_advanced_cache(demos, details)
+
+    if args.apagar_depois:
+        players = coach.load_tables(details)["players"]
+        seguras = demos_seguras_para_apagar(demos, all_stats, players)
+        for demo in seguras:
+            demo.unlink()
+        mantidas = len(demos) - len(seguras)
+        print(f"Apagadas {len(seguras)} demos já salvas no cache"
+              + (f"; {mantidas} mantidas (com erro na leitura)" if mantidas else ""))
 
     if args.steamid:
         hist = player_history(all_stats, args.steamid)

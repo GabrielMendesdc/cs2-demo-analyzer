@@ -104,6 +104,11 @@ formatação) e comece pela seção **O que treinar**.
 O mesmo comando, sempre. Só as demos novas são lidas: o resto vem do cache em `resultados/`. A tabela de metas
 compara as últimas partidas com as anteriores e diz se você está melhorando.
 
+Cada demo tem uns 200 MB, mas o que o programa guarda dela no cache tem uns 70 KB. Com `--apagar-depois`, a
+demo é apagada assim que entra nos dois caches (`partidas.csv` e `detalhes/`); se der erro na leitura, ela
+fica. Duas coisas a lembrar: faça backup da pasta `resultados/`, que passa a ser o único registro, e métricas
+criadas no futuro só valem para as demos que ainda existirem.
+
 ---
 
 ## Opções
@@ -115,6 +120,7 @@ compara as últimas partidas com as anteriores e diz se você está melhorando.
 | `--metas arquivo` | arquivo de metas (padrão: `metas.json`) |
 | `--recentes N` | quantas partidas contam como "recentes" na tabela de metas (padrão: 5) |
 | `--sem-detalhes` | não lê os detalhes das demos novas (mais rápido; o `evolucao.md` usa só o que já estiver no cache) |
+| `--apagar-depois` | apaga cada `.dem` que já está salvo nos dois caches; as que deram erro ficam (não combina com `--sem-detalhes`) |
 
 Dá para analisar qualquer jogador que apareça nas demos (um amigo, sua conta smurf): é só trocar o `--steamid`.
 Para não misturar os relatórios, use uma `--saida` diferente para cada um.
